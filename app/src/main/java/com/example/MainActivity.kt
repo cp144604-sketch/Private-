@@ -24,11 +24,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -217,9 +219,10 @@ private fun PrivateVaultRoot(
     VaultAuthStatus.UNLOCKED -> {
       val navController = rememberNavController()
 
+      val context = LocalContext.current
       var showImportSheet by remember { mutableStateOf(false) }
-      var pendingImportCategory by remember { mutableStateOf(VaultCategory.OTHER) }
-      var pendingImportFolderId by remember { mutableStateOf<String?>(null) }
+      var pendingImportCategoryName by rememberSaveable { mutableStateOf(VaultCategory.OTHER.name) }
+      var pendingImportFolderId by rememberSaveable { mutableStateOf<String?>(null) }
 
       var pendingSingleExportItem by remember { mutableStateOf<VaultItemEntity?>(null) }
       var pendingMultiExportItems by remember { mutableStateOf<List<VaultItemEntity>>(emptyList()) }
@@ -232,7 +235,8 @@ private fun PrivateVaultRoot(
         ) { uris ->
           viewModel.setSuppressNextBackgroundLock(false)
           if (uris.isNotEmpty()) {
-            viewModel.importUris(uris, pendingImportCategory, pendingImportFolderId)
+            val cat = runCatching { VaultCategory.valueOf(pendingImportCategoryName) }.getOrDefault(VaultCategory.PHOTOS)
+            viewModel.importUris(uris, cat, pendingImportFolderId)
           }
         }
 
@@ -242,7 +246,19 @@ private fun PrivateVaultRoot(
         ) { uris ->
           viewModel.setSuppressNextBackgroundLock(false)
           if (uris.isNotEmpty()) {
-            viewModel.importUris(uris, pendingImportCategory, pendingImportFolderId)
+            val cat = runCatching { VaultCategory.valueOf(pendingImportCategoryName) }.getOrDefault(VaultCategory.OTHER)
+            viewModel.importUris(uris, cat, pendingImportFolderId)
+          }
+        }
+
+      val getContentsFallbackLauncher =
+        rememberLauncherForActivityResult(
+          contract = ActivityResultContracts.GetMultipleContents(),
+        ) { uris ->
+          viewModel.setSuppressNextBackgroundLock(false)
+          if (uris.isNotEmpty()) {
+            val cat = runCatching { VaultCategory.valueOf(pendingImportCategoryName) }.getOrDefault(VaultCategory.OTHER)
+            viewModel.importUris(uris, cat, pendingImportFolderId)
           }
         }
 
@@ -294,49 +310,107 @@ private fun PrivateVaultRoot(
           }
         }
 
+      fun launchDocumentOrFallback(mimeTypes: Array<String>, fallbackMime: String) {
+        try {
+          documentPickerLauncher.launch(mimeTypes)
+        } catch (_: Throwable) {
+          try {
+            getContentsFallbackLauncher.launch(fallbackMime)
+          } catch (_: Throwable) {
+            viewModel.setSuppressNextBackgroundLock(false)
+          }
+        }
+      }
+
+      fun launchMediaPickerSafely(
+        mediaType: ActivityResultContracts.PickVisualMedia.VisualMediaType,
+        docMimeTypes: Array<String>,
+        fallbackMime: String,
+      ) {
+        val request = PickVisualMediaRequest(mediaType)
+        val canUsePhotoPicker =
+          ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context) &&
+            runCatching {
+              ActivityResultContracts.PickMultipleVisualMedia()
+                .createIntent(context, request)
+                .resolveActivity(context.packageManager) != null
+            }.getOrDefault(false)
+
+        if (canUsePhotoPicker) {
+          try {
+            photoVideoPickerLauncher.launch(request)
+            return
+          } catch (_: Throwable) {
+            // Fall through to SAF document picker
+          }
+        }
+        launchDocumentOrFallback(docMimeTypes, fallbackMime)
+      }
+
       fun launchImport(category: VaultCategory, folderId: String?) {
-        pendingImportCategory = category
+        pendingImportCategoryName = category.name
         pendingImportFolderId = folderId
         viewModel.setSuppressNextBackgroundLock(true)
         when (category) {
           VaultCategory.PHOTOS ->
-            photoVideoPickerLauncher.launch(
-              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            launchMediaPickerSafely(
+              mediaType = ActivityResultContracts.PickVisualMedia.ImageOnly,
+              docMimeTypes = arrayOf("image/*"),
+              fallbackMime = "image/*",
             )
           VaultCategory.VIDEOS ->
-            photoVideoPickerLauncher.launch(
-              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+            launchMediaPickerSafely(
+              mediaType = ActivityResultContracts.PickVisualMedia.VideoOnly,
+              docMimeTypes = arrayOf("video/*"),
+              fallbackMime = "video/*",
             )
           VaultCategory.DOCUMENTS ->
-            documentPickerLauncher.launch(
-              arrayOf(
-                "application/pdf",
-                "application/msword",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                "application/vnd.ms-excel",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "application/vnd.ms-powerpoint",
-                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                "text/*",
-                "application/rtf",
-              )
+            launchDocumentOrFallback(
+              mimeTypes =
+                arrayOf(
+                  "application/pdf",
+                  "application/msword",
+                  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                  "application/vnd.ms-excel",
+                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                  "application/vnd.ms-powerpoint",
+                  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                  "text/*",
+                  "application/rtf",
+                ),
+              fallbackMime = "*/*",
             )
-          VaultCategory.AUDIO -> documentPickerLauncher.launch(arrayOf("audio/*"))
-          VaultCategory.OTHER -> documentPickerLauncher.launch(arrayOf("*/*"))
+          VaultCategory.AUDIO -> launchDocumentOrFallback(arrayOf("audio/*"), "audio/*")
+          VaultCategory.OTHER -> launchDocumentOrFallback(arrayOf("*/*"), "*/*")
         }
+      }
+
+      fun launchGalleryAlbumsImport() {
+        pendingImportCategoryName = VaultCategory.OTHER.name
+        pendingImportFolderId = null
+        viewModel.setSuppressNextBackgroundLock(true)
+        launchDocumentOrFallback(arrayOf("image/*", "video/*"), "image/*")
       }
 
       fun launchSingleExport(item: VaultItemEntity) {
         pendingSingleExportItem = item
         viewModel.setSuppressNextBackgroundLock(true)
-        exportSingleLauncher.launch(viewModel.repository.buildExportFileName(item))
+        try {
+          exportSingleLauncher.launch(viewModel.repository.buildExportFileName(item))
+        } catch (_: Throwable) {
+          viewModel.setSuppressNextBackgroundLock(false)
+        }
       }
 
       fun launchMultiExport(items: List<VaultItemEntity>) {
         if (items.isEmpty()) return
         pendingMultiExportItems = items
         viewModel.setSuppressNextBackgroundLock(true)
-        exportTreeLauncher.launch(null)
+        try {
+          exportTreeLauncher.launch(null)
+        } catch (_: Throwable) {
+          viewModel.setSuppressNextBackgroundLock(false)
+        }
       }
 
       Box(modifier = Modifier.fillMaxSize()) {
@@ -426,12 +500,20 @@ private fun PrivateVaultRoot(
                 pendingBackupPassphrase = pass
                 viewModel.setSuppressNextBackgroundLock(true)
                 val dateTag = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                createBackupLauncher.launch("PRIVATE_backup_$dateTag.pvbackup")
+                try {
+                  createBackupLauncher.launch("PRIVATE_backup_$dateTag.pvbackup")
+                } catch (_: Throwable) {
+                  viewModel.setSuppressNextBackgroundLock(false)
+                }
               },
               onRequestRestoreBackup = { pass ->
                 pendingRestorePassphrase = pass
                 viewModel.setSuppressNextBackgroundLock(true)
-                restoreBackupLauncher.launch(arrayOf("*/*"))
+                try {
+                  restoreBackupLauncher.launch(arrayOf("*/*"))
+                } catch (_: Throwable) {
+                  viewModel.setSuppressNextBackgroundLock(false)
+                }
               },
             )
           }
@@ -447,6 +529,7 @@ private fun PrivateVaultRoot(
             onDismiss = { showImportSheet = false },
             onPickPhotos = { launchImport(VaultCategory.PHOTOS, null) },
             onPickVideos = { launchImport(VaultCategory.VIDEOS, null) },
+            onPickGalleryFolders = { launchGalleryAlbumsImport() },
             onPickDocuments = { launchImport(VaultCategory.DOCUMENTS, null) },
             onPickAudio = { launchImport(VaultCategory.AUDIO, null) },
             onPickOther = { launchImport(VaultCategory.OTHER, null) },

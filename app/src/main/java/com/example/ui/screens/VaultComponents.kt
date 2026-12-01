@@ -19,14 +19,17 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -256,6 +259,7 @@ fun ImportCategorySheet(
   onDismiss: () -> Unit,
   onPickPhotos: () -> Unit,
   onPickVideos: () -> Unit,
+  onPickGalleryFolders: () -> Unit,
   onPickDocuments: () -> Unit,
   onPickAudio: () -> Unit,
   onPickOther: () -> Unit,
@@ -269,6 +273,7 @@ fun ImportCategorySheet(
     Column(
       modifier =
         Modifier.fillMaxWidth()
+          .verticalScroll(rememberScrollState())
           .navigationBarsPadding()
           .padding(horizontal = 20.dp)
           .padding(bottom = 24.dp),
@@ -300,6 +305,17 @@ fun ImportCategorySheet(
         onClick = {
           onDismiss()
           onPickVideos()
+        },
+      )
+      ImportOptionRow(
+        icon = Icons.Rounded.PhotoLibrary,
+        accent = VaultPurple,
+        title = strings.importGalleryFoldersAction,
+        subtitle = strings.importGalleryFoldersDesc,
+        testTag = "import_gallery_folders_option",
+        onClick = {
+          onDismiss()
+          onPickGalleryFolders()
         },
       )
       ImportOptionRow(

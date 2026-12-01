@@ -145,8 +145,8 @@ class VaultRepository(
               cryptoManager.encryptFile(input, targetBlob)
             } ?: continue
 
-          val thumbName = generateEncryptedThumbnailIfSupported(uri, category, itemId)
           val effectiveCategory = inferCategoryIfGeneric(category, meta.mimeType, meta.extension)
+          val thumbName = generateEncryptedThumbnailIfSupported(uri, effectiveCategory, itemId)
 
           val entity =
             VaultItemEntity(
