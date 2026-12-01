@@ -1,7 +1,10 @@
 package com.example
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +66,7 @@ import com.example.ui.theme.VaultPurple
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private object VaultRoutes {
   const val DASHBOARD = "dashboard"
@@ -164,6 +169,7 @@ private fun PrivateVaultRoot(
   val busyLabel by viewModel.busyLabel.collectAsStateWithLifecycle()
 
   val snackbarHostState = remember { SnackbarHostState() }
+  val coroutineScope = rememberCoroutineScope()
 
   LaunchedEffect(Unit) {
     viewModel.toastEvents.collect { msg ->
@@ -310,6 +316,32 @@ private fun PrivateVaultRoot(
           }
         }
 
+      val legacyPickLauncher =
+        rememberLauncherForActivityResult(
+          contract = ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+          viewModel.setSuppressNextBackgroundLock(false)
+          val data = result.data ?: return@rememberLauncherForActivityResult
+          val uris = buildList {
+            data.data?.let { add(it) }
+            data.clipData?.let { clip ->
+              for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { add(it) }
+              }
+            }
+          }
+          if (uris.isNotEmpty()) {
+            val cat = runCatching { VaultCategory.valueOf(pendingImportCategoryName) }.getOrDefault(VaultCategory.OTHER)
+            viewModel.importUris(uris, cat, pendingImportFolderId)
+          }
+        }
+
+      fun showPickerUnavailableMessage() {
+        coroutineScope.launch {
+          snackbarHostState.showSnackbar(strings.importFailed)
+        }
+      }
+
       fun launchDocumentOrFallback(mimeTypes: Array<String>, fallbackMime: String) {
         try {
           documentPickerLauncher.launch(mimeTypes)
@@ -317,7 +349,17 @@ private fun PrivateVaultRoot(
           try {
             getContentsFallbackLauncher.launch(fallbackMime)
           } catch (_: Throwable) {
-            viewModel.setSuppressNextBackgroundLock(false)
+            try {
+              val pickIntent =
+                Intent(Intent.ACTION_PICK).apply {
+                  type = fallbackMime
+                  putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+              legacyPickLauncher.launch(pickIntent)
+            } catch (_: Throwable) {
+              viewModel.setSuppressNextBackgroundLock(false)
+              showPickerUnavailableMessage()
+            }
           }
         }
       }
@@ -328,20 +370,12 @@ private fun PrivateVaultRoot(
         fallbackMime: String,
       ) {
         val request = PickVisualMediaRequest(mediaType)
-        val canUsePhotoPicker =
-          ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context) &&
-            runCatching {
-              ActivityResultContracts.PickMultipleVisualMedia()
-                .createIntent(context, request)
-                .resolveActivity(context.packageManager) != null
-            }.getOrDefault(false)
-
-        if (canUsePhotoPicker) {
+        if (ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)) {
           try {
             photoVideoPickerLauncher.launch(request)
             return
           } catch (_: Throwable) {
-            // Fall through to SAF document picker
+            // Fall through to SAF / ACTION_GET_CONTENT / ACTION_PICK
           }
         }
         launchDocumentOrFallback(docMimeTypes, fallbackMime)
