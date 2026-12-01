@@ -1,5 +1,6 @@
 package com.example
 
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
@@ -78,10 +79,12 @@ class MainActivity : FragmentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    window.setFlags(
-      WindowManager.LayoutParams.FLAG_SECURE,
-      WindowManager.LayoutParams.FLAG_SECURE,
-    )
+    if (!isRunningOnEmulator()) {
+      window.setFlags(
+        WindowManager.LayoutParams.FLAG_SECURE,
+        WindowManager.LayoutParams.FLAG_SECURE,
+      )
+    }
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
       navigationBarStyle = SystemBarStyle.dark(VaultBlack.toArgb()),
@@ -110,6 +113,35 @@ class MainActivity : FragmentActivity() {
   override fun onStop() {
     super.onStop()
     viewModel.onAppBackgrounded()
+  }
+
+  private fun isRunningOnEmulator(): Boolean {
+    val fp = Build.FINGERPRINT.lowercase()
+    val model = Build.MODEL.lowercase()
+    val hardware = Build.HARDWARE.lowercase()
+    val product = Build.PRODUCT.lowercase()
+    val brand = Build.BRAND.lowercase()
+    val device = Build.DEVICE.lowercase()
+    val manufacturer = Build.MANUFACTURER.lowercase()
+    return (brand.startsWith("generic") && device.startsWith("generic")) ||
+      fp.startsWith("generic") ||
+      fp.startsWith("unknown") ||
+      hardware.contains("goldfish") ||
+      hardware.contains("ranchu") ||
+      hardware.contains("cutf") ||
+      hardware.contains("vsoc") ||
+      model.contains("google_sdk") ||
+      model.contains("emulator") ||
+      model.contains("android sdk built for") ||
+      model.contains("cuttlefish") ||
+      manufacturer.contains("genymotion") ||
+      product.contains("sdk") ||
+      product.contains("vbox86p") ||
+      product.contains("emulator") ||
+      product.contains("simulator") ||
+      product.contains("cf_") ||
+      product.contains("aosp_cf") ||
+      fp.contains("robolectric")
   }
 }
 
