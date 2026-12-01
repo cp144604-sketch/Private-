@@ -31,14 +31,20 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -265,8 +271,10 @@ fun ImportCategorySheet(
   onPickOther: () -> Unit,
 ) {
   val strings = LocalStrings.current
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   ModalBottomSheet(
     onDismissRequest = onDismiss,
+    sheetState = sheetState,
     containerColor = VaultSurface,
     contentColor = TextPrimary,
   ) {
@@ -292,8 +300,8 @@ fun ImportCategorySheet(
         subtitle = strings.importPhotosDesc,
         testTag = "import_photos_option",
         onClick = {
-          onDismiss()
           onPickPhotos()
+          onDismiss()
         },
       )
       ImportOptionRow(
@@ -303,8 +311,8 @@ fun ImportCategorySheet(
         subtitle = strings.importVideosDesc,
         testTag = "import_videos_option",
         onClick = {
-          onDismiss()
           onPickVideos()
+          onDismiss()
         },
       )
       ImportOptionRow(
@@ -314,8 +322,8 @@ fun ImportCategorySheet(
         subtitle = strings.importGalleryFoldersDesc,
         testTag = "import_gallery_folders_option",
         onClick = {
-          onDismiss()
           onPickGalleryFolders()
+          onDismiss()
         },
       )
       ImportOptionRow(
@@ -325,8 +333,8 @@ fun ImportCategorySheet(
         subtitle = strings.importDocumentsDesc,
         testTag = "import_documents_option",
         onClick = {
-          onDismiss()
           onPickDocuments()
+          onDismiss()
         },
       )
       ImportOptionRow(
@@ -336,8 +344,8 @@ fun ImportCategorySheet(
         subtitle = strings.importAudioDesc,
         testTag = "import_audio_option",
         onClick = {
-          onDismiss()
           onPickAudio()
+          onDismiss()
         },
       )
       ImportOptionRow(
@@ -347,12 +355,65 @@ fun ImportCategorySheet(
         subtitle = strings.importOtherDesc,
         testTag = "import_other_option",
         onClick = {
-          onDismiss()
           onPickOther()
+          onDismiss()
         },
       )
     }
   }
+}
+
+@Composable
+fun ImportPickerFallbackDialog(
+  onDismiss: () -> Unit,
+  onTryFileBrowser: () -> Unit,
+  onTryGalleryApp: () -> Unit,
+) {
+  val strings = LocalStrings.current
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    containerColor = VaultSurface,
+    titleContentColor = TextPrimary,
+    textContentColor = TextSecondary,
+    title = { Text(strings.pickerUnavailableTitle) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+          text = strings.pickerUnavailableBody,
+          style = MaterialTheme.typography.bodyMedium,
+          color = TextSecondary,
+        )
+        Button(
+          onClick = {
+            onDismiss()
+            onTryFileBrowser()
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = VaultPurple),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("fallback_file_browser_button"),
+        ) {
+          Text(strings.tryFileBrowserAction)
+        }
+        OutlinedButton(
+          onClick = {
+            onDismiss()
+            onTryGalleryApp()
+          },
+          border = BorderStroke(1.dp, VaultBorder),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("fallback_gallery_app_button"),
+        ) {
+          Text(strings.tryGalleryAppAction, color = TextPrimary)
+        }
+      }
+    },
+    confirmButton = {},
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text(strings.close, color = TextSecondary)
+      }
+    },
+  )
 }
 
 @Composable
