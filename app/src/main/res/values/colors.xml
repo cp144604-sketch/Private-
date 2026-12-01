@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="vault_black">#FF080808</color>
+    <color name="vault_surface">#FF181818</color>
+    <color name="vault_purple">#FF7D5DEF</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

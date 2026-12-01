@@ -1,0 +1,6 @@
+{
+  "name": "PRIVATE",
+  "description": "Personal offline encrypted privacy vault for photos, videos, documents, audio, and files.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
